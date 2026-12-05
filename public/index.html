@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#143832">
+  <meta name="runtime" content="browser">
+  <meta name="description" content="RiverRush Adventures’ simulated rafting booking and trip support experience. Built by Team TechFieast for The Saturday Rush.">
+  <title>Adventure Companion · Team TechFieast</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="#customer" aria-label="Adventure Companion guest chat">
+        <span class="mark" data-icon="waves"></span>
+        <span><strong>Adventure Companion</strong><small>Team TechFieast</small></span>
+      </a>
+      <nav class="tabs" aria-label="Demo workspace">
+        <a href="#customer" data-tab="customer" aria-current="page"><span data-icon="message"></span>Guest chat</a>
+        <a href="#operator" data-tab="operator"><span data-icon="grid"></span>Operator desk</a>
+      </nav>
+      <span class="header-badge">Simulation</span>
+    </div>
+  </header>
+  <main class="container">
+    <section id="customer-page">
+      <section class="hero" aria-label="RiverRush Adventures">
+        <div class="hero-content">
+          <p>THE SATURDAY RUSH</p>
+          <h1>Rafting with RiverRush</h1>
+          <div>Find a departure, book for your group, and get ready for the river.</div>
+        </div>
+        <div class="hero-foot">BUCKETLISTT × OKGHUMO</div>
+      </section>
+      <div class="customer-grid">
+        <section class="panel chat" aria-labelledby="chat-title">
+          <header class="chat-header">
+            <span class="assistant-icon" data-icon="waves"></span>
+            <div class="chat-heading"><h2 id="chat-title">RiverRush Companion</h2><p id="chat-mode">Fictional rafting operator</p></div>
+            <button type="button" class="button outline small" id="staff-link"><span data-icon="headphones"></span><span>Talk to staff</span></button>
+          </header>
+          <div id="messages" class="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+          <div class="compose-area">
+            <div id="suggestions" class="suggestions" aria-label="Suggested messages"></div>
+            <div id="voice-status" class="voice-status" role="status" hidden></div>
+            <div id="customer-error" class="error" role="alert" hidden></div>
+            <form id="chat-form" class="composer">
+              <button type="button" class="button mic" id="voice-button" title="Voice options" aria-label="Voice options"><span data-icon="mic"></span></button>
+              <label class="sr-only" for="chat-input">Message RiverRush</label>
+              <input id="chat-input" name="text" autocomplete="off" placeholder="Message RiverRush…" maxlength="700" required>
+              <button type="submit" class="button primary send"><span data-icon="send"></span><span>Send</span></button>
+            </form>
+            <div class="chat-meta"><span id="storage-label">Saved in this browser</span><span id="voice-label">Text ready</span></div>
+          </div>
+        </section>
+        <aside class="side">
+          <section class="panel trip" aria-labelledby="trip-title">
+            <div class="card-heading"><span class="square-icon" data-icon="ticket"></span><h2 id="trip-title">Your trip</h2><span id="phase" class="tag"></span></div>
+            <div id="trip-body"></div>
+          </section>
+          <section class="panel departures" aria-labelledby="departures-title">
+            <div class="card-heading"><span class="square-icon" data-icon="calendar"></span><div><h2 id="departures-title">Departures</h2><p id="departure-date"></p></div></div>
+            <div id="customer-slots"></div>
+          </section>
+        </aside>
+      </div>
+    </section>
+    <section id="operator-page" hidden>
+      <div class="operator-heading">
+        <div><p class="eyebrow">RIVERRUSH ADVENTURES</p><h1>Operator desk</h1><p>Enquiries, simulated bookings and follow-ups in one place.</p></div>
+        <div class="guest-switch"><label for="guest-profiles">Active demo guest</label><div><select id="guest-profiles"></select><button id="add-guest" class="button outline" type="button">New guest</button></div></div>
+      </div>
+      <div id="operator-error" class="error" role="alert" hidden></div>
+      <div id="metrics" class="metrics" aria-label="Demo totals"></div>
+      <nav class="operator-tabs" aria-label="Operator views">
+        <button data-section="inbox" aria-pressed="true">Enquiries</button>
+        <button data-section="bookings" aria-pressed="false">Bookings & updates</button>
+        <button data-section="tasks" aria-pressed="false">Follow-ups</button>
+        <button data-section="inventory" aria-pressed="false">Inventory & approvals</button>
+      </nav>
+      <div id="operator-content"></div>
+    </section>
+    <footer><span>Team TechFieast · The Saturday Rush</span><span>Fictional operator, inventory and bookings · All times IST</span></footer>
+  </main>
+  <dialog id="voice-dialog" aria-labelledby="voice-title">
+    <form method="dialog" class="dialog-inner">
+      <button class="close-button" value="close" aria-label="Close voice options">×</button>
+      <p class="eyebrow">ADVENTURE COMPANION</p><h2 id="voice-title">Talk to RiverRush</h2>
+      <p id="voice-explainer"></p>
+      <label class="dialog-label" for="voice-language">Speaking language</label>
+      <select id="voice-language"><option value="auto">English, Hindi & Hinglish (live auto-detect)</option><option value="en-IN">English / Hinglish</option><option value="hi-IN">हिन्दी / Hinglish</option></select>
+      <label class="check-label"><input type="checkbox" id="voice-consent"> I agree to microphone processing for this conversation.</label>
+      <p class="fine-print">The app saves the transcript as part of this demo chat. It does not save audio recordings. Speech services may process your audio. Use fictional details.</p>
+      <div class="dialog-actions"><button type="button" class="button outline" id="browser-voice">Browser dictation</button><button type="button" id="live-voice" class="button primary">Start live voice</button></div>
+    </form>
+  </dialog>
+  <dialog id="operator-dialog" aria-labelledby="operator-dialog-title">
+    <form id="operator-action" class="dialog-inner">
+      <button type="button" class="close-button" id="operator-dialog-close" aria-label="Close action">×</button>
+      <h2 id="operator-dialog-title"></h2><p id="operator-dialog-copy"></p>
+      <label class="dialog-label" id="operator-action-label" for="operator-action-input"></label>
+      <input id="operator-action-input" required maxlength="400">
+      <label class="check-label" id="operator-send-label" hidden><input type="checkbox" id="operator-send"> Send this note to the guest</label>
+      <div class="error" id="dialog-error" role="alert" hidden></div>
+      <div class="dialog-actions"><button class="button primary" type="submit" id="operator-action-submit">Save</button></div>
+    </form>
+  </dialog>
+  <audio id="voice-audio" autoplay playsinline></audio>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
