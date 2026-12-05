@@ -1,4 +1,4 @@
-import { addDays, dateKey, interpret, money, prettyDate, prettyTime, timeAt } from './language.mjs';
+import { addDays, applyInterpretation, dateKey, interpret, money, prettyDate, prettyTime, timeAt } from './language.mjs';
 
 export const departures = ['09:00', '11:00', '14:00'];
 export const operator = 'RiverRush Adventures';
@@ -98,6 +98,12 @@ function activatePlan(person, mode) {
   person.quote = null;
 }
 
+function closeDepartedChange(p, booking, now) {
+  if (booking?.status !== 'confirmed' || timeAt(booking.date,booking.time) > now) return null;
+  Object.assign(p, {mode:'support', quote:null, question:null, date:booking.date, time:booking.time, party:booking.party});
+  return booking.id + ' has already departed. Its guest list and departure stay on record. Guest support can review an exception.';
+}
+
 function openQuote(state, p, now, prefix='') {
   const b = bookingOf(state,p);
   const say = (en,hi) => p.lang === 'hi' ? hi : en;
@@ -167,6 +173,8 @@ function openQuote(state, p, now, prefix='') {
 
 function confirmQuote(state,p,now) {
   const q = p.quote, b = bookingOf(state,p);
+  const departed = closeDepartedChange(p,b,now);
+  if (departed) return departed;
   const slot = slotsFor(state,q.date,now,b?.status === 'confirmed' ? b.id : null).find((s) => s.id === q.slot);
   // Every mutation runs inside the storage transaction, including the final inventory check.
   if (q.expires <= now || q.revision !== state.policy.revision || q.booking !== (b?.id ?? null)) {
@@ -196,13 +204,12 @@ function answer(state,p,t,text,now) {
   const active = b?.status === 'confirmed';
   const say = (en,hi) => p.lang === 'hi' ? hi : en;
   if (t.safety || t.exception || t.human) {
-    if (t.safety || t.human) {
-      p.quote=null;
-      if (p.question === 'confirm' || p.question === 'cancel') p.question=null;
-    }
+    p.quote=null;
+    if (['confirm','cancel','eligibility'].includes(p.question)) p.question=null;
     const reason = t.safety ? 'Safety / individual review' : t.exception ? 'Approval requested' : 'Requested staff';
     const task = followup(state,p,reason,text,now);
-    return (t.safety ? 'I can share the published policy. Individual safety decisions need a qualified guide. For immediate danger, seek local emergency help now. ' : '')
+    return (t.safety ? 'Individual eligibility needs a guide’s review. ' : t.discount ? 'The approved rate is '+money(state.policy.price)+' per guest. Guest support will review your discount request. ' : '')
+      + (t.emergency ? 'For immediate danger, contact local emergency services now. ' : '')
       + task.id + ' is assigned to ' + task.assignee + '. Their reply will appear in this chat.';
   }
   if (t.unsupported) return 'RiverRush’s demo catalogue covers rafting. For rafting, I can check dates, capacity and the published eligibility policy.';
@@ -254,9 +261,14 @@ function answer(state,p,t,text,now) {
     return (b ? copyBooking(b) + ' · ' + b.status + '. ' : 'You have no simulated booking yet. ')
       + state.policy.advisory + (b?.status === 'disrupted' ? ' Say “reschedule” to find a replacement.' : '');
   }
+  if (p.question === 'clarifyTomorrow' && t.yes) t.date=addDays(dateKey(now),1);
+  if (p.question === 'clarifyTomorrow' && t.no) {
+    p.question='date'; return 'Which date works for you? Aap date bata sakte hain.';
+  }
   if (t.date === 'kal') {
-    if (t.party !== null && t.party >= 1 && t.party <= 40 && !active) p.party=t.party;
-    p.question='date'; p.quote=null;
+    if (t.party !== null && t.party >= 1 && t.party <= 40 && !active && p.party!==t.party) {p.party=t.party; p.eligible=null;}
+    if (departures.includes(t.time) && !active) p.time=t.time;
+    p.question='clarifyTomorrow'; p.quote=null;
     return '“Kal” can mean yesterday or tomorrow. Do you mean tomorrow (' + prettyDate(addDays(dateKey(now),1)) + '), or another date?';
   }
   if (t.date === 'invalid' || t.date === 'ambiguous') {
@@ -270,6 +282,10 @@ function answer(state,p,t,text,now) {
   if (t.party !== null && (t.party < 1 || t.party > 40)) {
     p.quote=null; p.question='party';
     return 'Enter a group size from 1 to 40. Each demo departure can seat up to 12 guests.';
+  }
+  if (active && (t.move || t.date || t.time || t.party !== null)) {
+    const departed=closeDepartedChange(p,b,now);
+    if (departed) return departed;
   }
   if ((active || b?.status === 'disrupted') && p.mode === 'support' && (t.move || t.date || t.time || t.party !== null)) {
     activatePlan(p,'change');
@@ -319,9 +335,15 @@ export function customerView(state, id = state.active, now = Date.now()) {
   const p = Object.hasOwn(state.people,id) ? state.people[id] : null;
   if (!p) throw new Error('Guest session unavailable.');
   const booking = bookingOf(state,p);
+  const departureAt = booking ? timeAt(booking.date,booking.time) : null;
+  const reportingAt = departureAt === null ? null : departureAt-state.policy.minutes*60_000;
+  const trip = booking?.status==='confirmed' ? {
+    departureAt, reportingAt, reportingTime:durationLabel(reportingAt), departed:departureAt<=now,
+    reminder:now>=departureAt ? null : now>=reportingAt ? 'Check-in is due now' : departureAt-now<=24*60*60_000 ? 'Check-in within 24 hours' : null,
+  } : null;
   return {
     id, label:p.label, messages:p.messages, date:p.date, time:p.time, party:p.party,
-    question:p.question, quote:p.quote, mode:p.mode, booking, revision:p.revision,
+    question:p.question, quote:p.quote, mode:p.mode, booking, trip, revision:p.revision,
     displayDate:p.date && p.date >= dateKey(now) && p.date <= addDays(dateKey(now),14) ? p.date : booking?.date >= dateKey(now) ? booking.date : addDays(dateKey(now),1),
     followups:Object.values(state.followups).filter((f) => f.person === id).map(({id,status,assignee,reason})=>({id,status,assignee,reason})),
   };
@@ -345,7 +367,7 @@ function textField(value,max=700) {
   return value.trim();
 }
 
-export function execute(state, cmd, now=Date.now()) {
+export function execute(state, cmd, now=Date.now(), interpretation=null) {
   const {kind} = cmd;
   if (kind === 'newGuest') {
     if (state.nextGuest >= 40) throw new Error('This demo workspace supports 40 guest profiles.');
@@ -362,13 +384,15 @@ export function execute(state, cmd, now=Date.now()) {
     if (cmd.revision !== p.revision) throw new Error('This conversation changed. Review the latest reply and try again.');
     const text = textField(cmd.text);
     if (p.messages.length > 600) throw new Error('This demo conversation has reached its message limit.');
-    const t = interpret(text,dateKey(now),p.question);
+    const t = applyInterpretation(interpret(text,dateKey(now),p.question),interpretation,text);
     if (t.hindi) p.lang='hi';
     else if (/\b(please speak english|english please|in english)\b/i.test(text)) p.lang='en';
     push(state,p,'guest',text,now);
     const before = p.lastBooking ? state.bookings[p.lastBooking]?.status : null;
     const body = answer(state,p,t,text,now);
     const message = push(state,p,'companion',body,now);
+    message.interpreter=interpretation?.provider || 'Verified workflow';
+    if (interpretation) {message.interpretationMs=interpretation.ms; message.tool=interpretation.topic || null;}
     const booking = bookingOf(state,p);
     const changedBooking = booking?.updated === now && (booking.status !== before || body.startsWith('Simulated booking'));
     const voiceConfirmation = changedBooking && body.startsWith('Simulated booking');
@@ -410,7 +434,19 @@ export function execute(state, cmd, now=Date.now()) {
     next.advisory=textField(cmd.advisory,240);
     if (!Number.isInteger(cmd.minutes) || cmd.minutes < 5 || cmd.minutes > 120) throw new Error('Lead time must be between 5 and 120 minutes.');
     next.minutes=cmd.minutes; next.revision++;
+    const reportingChanged = next.reporting!==state.policy.reporting || next.minutes!==state.policy.minutes;
+    const advisoryChanged = next.advisory!==state.policy.advisory;
+    const packingChanged = next.packing!==state.policy.packing;
+    if (!reportingChanged && !advisoryChanged && !packingChanged) return {};
     state.policy=next;
+    for (const b of Object.values(state.bookings)) {
+      if (b.status!=='confirmed' || timeAt(b.date,b.time)<=now) continue;
+      const guest=state.people[b.person];
+      const details=[advisoryChanged ? next.advisory : '', reportingChanged || packingChanged ? prep(next,b.time) : ''].filter(Boolean);
+      push(state,guest,'notice','Trip update for '+copyBooking(b)+'.\n'+details.join('\n'),now);
+      guest.revision++;
+      audit(state,guest,'Trip update sent',b.id+' · approved information v'+next.revision,now);
+    }
   } else if (kind === 'followup') {
     const task=state.followups[cmd.task];
     if (!task || task.status === 'resolved') throw new Error('This follow-up is already closed or unavailable.');

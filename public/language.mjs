@@ -91,8 +91,10 @@ export function interpret(raw, today, question) {
     if (token === 'do' && /\b(?:kar|please)\s*$/.test(normalized.slice(0,offset))) return word;
     return WORDS[word] || word;
   });
-  const safety = /\b(emergenc\w*|injur\w*|asthma|pregnan\w*|medical|doctor|heart|epilepsy|unsafe|health condition|disability|drowning|accident)\b|गर्भवती|चोट|बीमारी|अस्थमा/.test(t);
-  const exception = /\b(discount|refund|complaint|payment dispute|sasta|concession|special accommodation)\b|छूट|रिफंड|शिकायत/.test(t);
+  const emergency = /\b(emergency|drowning|accident|cannot breathe|can't breathe)\b|आपातकाल/.test(t);
+  const discount = /\b(discounts?|cheaper|concession|group deal|sasta)\b|छूट/.test(t);
+  const safety = /\b(emergenc\w*|injur\w*|asthma|seizures?|pacemaker|surger(?:y|ies)|anaphyla\w*|diabet\w*|breathlessness|allerg(?:y|ies)|wheelchair|fracture|pregnan\w*|medical|doctor|heart|epilepsy|unsafe|health condition|disability|drowning|accident)\b|गर्भवती|चोट|बीमारी|अस्थमा/.test(t);
+  const exception = discount || /\b(discount|refund|complaint|payment dispute|sasta|concession|special accommodation)\b|छूट|रिफंड|शिकायत/.test(t);
   const human = /\b(human|real person|staff|agent|front desk|call me|call ?back|speak to someone|baat kar)\b|(?:operator|insaan|इंसान).*(?:baat|बात)|स्टाफ/.test(t);
   const negated = /\b(don't|do not|never|not yet|mat karo|nahi|nahin)\b|नहीं|मत/.test(t);
   const yes = /^(?:(?:yes|yep|yeah|yup|sure|okay|ok|haan(?: ji)?|ha|ji|bilkul|हां|हाँ|ठीक है|जी)[.!\s,]*)$/u.test(t.trim())
@@ -112,6 +114,8 @@ export function interpret(raw, today, question) {
   const greeting = /^(?:hi|hello|hey|namaste|नमस्ते)[.!\s]*$/i.test(t);
   const thanks = /^(?:thanks|thank you|shukriya|dhanyavaad|धन्यवाद)[.!\s]*$/i.test(t);
   const ages = [...t.matchAll(/\b(\d{1,3})\s*(?:years?\s*(?:-?\s*old)?|\s*yo\b|saal\b)|\b(\d{1,3})\s*साल/gu)].map((m) => Number(m[1] ?? m[2]));
+  const explicitAge=t.match(/\b(?:aged?|age is|youngest is|oldest is)\s+(\d{1,3})\b|\b(\d{1,3})-year-old\b/);
+  if (explicitAge) ages.push(Number(explicitAge[1] ?? explicitAge[2]));
   const ageException = ages.some((age) => age < 14 || age > 60);
   const partyText = t.match(/(?<![\w-])(-?\d{1,3})\s*(?:guests?|people|persons?|friends|pax|members?|adults?|log)\b|(-?\d{1,3})\s*लोग|\b(?:group of|party of|we are|we're|we have|make it|increase to|reduce to|change group to|now(?: there are)?|hum(?: ab)?|total)\s*(-?\d{1,3})(?![\d:])(?:\s|$|[.!?,])/u);
   const bareParty = question === 'party' ? t.match(/^\s*(-?\d{1,3})[.!\s]*$/) : null;
@@ -119,5 +123,28 @@ export function interpret(raw, today, question) {
   const party = fromTo ? Number(fromTo[1]) : partyText ? Number(partyText[1] ?? partyText[2] ?? partyText[3]) : bareParty ? Number(bareParty[1]) : null;
   const date = requestedDate(t,today,question);
   const time = !reporting ? requestedTime(t, question) : null;
-  return {hindi,safety,exception,human,negated,yes,no,confirm,cancelConfirm,cancel,move,price,packing,reporting,policy,status,enquiry,unsupported,greeting,thanks,ageException,party,date,time};
+  return {hindi,safety,emergency,discount,exception,human,negated,yes,no,confirm,cancelConfirm,cancel,move,price,packing,reporting,policy,status,enquiry,unsupported,greeting,thanks,ageException,party,date,time};
+}
+
+
+// Only a number explicitly present in the guest's words can change a party size.
+export function applyInterpretation(turn, route, text) {
+  if (!route?.topic || turn.yes || turn.no || turn.confirm || turn.cancelConfirm || turn.negated ||
+      turn.safety || turn.ageException || turn.exception || turn.human || turn.unsupported) return turn;
+  const key = {plan:'enquiry',group:'enquiry',price:'price',packing:'packing',reporting:'reporting',
+    policy:'policy',safety:'safety',status:'status',discount:'discount',reschedule:'move',cancelRequest:'cancel',staff:'human'}[route.topic];
+  if (!key) return turn;
+  const specific = turn.packing || turn.reporting || turn.policy || turn.move || turn.cancel || turn.price || turn.status;
+  // Individual review takes precedence over a general rules query. Explicit factual requests otherwise win.
+  if (!specific || (key==='safety' && turn.policy)) {
+    turn[key]=true;
+    if (key==='discount') turn.exception=true;
+  }
+  if (route.topic==='group' && turn.party===null && !specific && !turn.date && !turn.time) {
+    const tokens=text.toLowerCase().replace(/[०-९]/g,(digit)=>DIGITS.indexOf(digit)).match(/[\p{L}\p{M}\d]+/gu) || [];
+    const source=typeof route.evidence==='string' ? route.evidence.toLowerCase().replace(/[०-९]/g,(d)=>DIGITS.indexOf(d)).trim() : '';
+    if (tokens.includes(source) && (Object.hasOwn(WORDS,source) || /^\d{1,2}$/.test(source)) &&
+        Number(WORDS[source] ?? source)===route.party && route.party>0 && route.party<=40) turn.party=route.party;
+  }
+  return turn;
 }

@@ -230,3 +230,54 @@ test('plain negative number and age/time never become a party size',()=>{
   assert.equal(interpret('11 AM',tomorrow,'party').party,null);
   assert.equal(interpret('12 years old',tomorrow,'party').party,null);
 });
+
+test('discount handoff closes pending consent and fresh terms can be accepted',()=>{
+  const d=desk();
+  quote(d);
+  assert.match(send(d,'Any discount?'),/FU-001/);
+  send(d,'yes');
+  assert.equal(booked(d).length,0);
+  assert.equal(person(d).quote,null);
+  assert.match(send(d,'11 AM'),/₹4,000/);
+  assert.match(send(d,'yes'),/confirmed/);
+});
+
+test('a departed booking cannot be moved, including a change already quoted',()=>{
+  const d=desk();
+  book(d);
+  d.now=Date.parse(tomorrow+'T10:59:00+05:30');
+  assert.match(send(d,'move my booking to 2 PM'),/Confirm this change/);
+  d.now+=60_000;
+  assert.match(send(d,'yes'),/already departed/);
+  assert.match(send(d,'move my booking to 2 PM'),/already departed/);
+  assert.equal(booked(d)[0].time,'11:00');
+  assert.equal(slotsFor(d.state,tomorrow,d.now)[2].remaining,12);
+});
+
+test('kal clarification accepts haan and retains group and departure',()=>{
+  const d=desk();
+  assert.match(send(d,'kal paanch log gyarah baje'),/tomorrow/);
+  assert.match(send(d,'haan'),/14–60/);
+  assert.equal(person(d).date,tomorrow);
+  assert.equal(person(d).party,5);
+  assert.equal(person(d).time,'11:00');
+});
+
+test('a health curveball and stated age cannot authorize a booking',()=>{
+  const d=desk(); quote(d);
+  assert.match(send(d,'Our youngest is 11'),/outside the published/);
+  assert.equal(person(d).eligible,false);
+  assert.match(send(d,'Can I join with a pacemaker?'),/guide’s review/);
+  send(d,'yes');
+  assert.equal(booked(d).length,0);
+});
+
+test('approved reporting changes notify confirmed guests once and update their reminder',()=>{
+  const d=desk(); book(d);
+  const cmd={kind:'policy',packing:d.state.policy.packing,reporting:'North jetty',minutes:45,advisory:d.state.policy.advisory};
+  action(d,cmd); action(d,cmd);
+  assert.equal(person(d).messages.filter((m)=>m.role==='notice').length,1);
+  assert.match(person(d).messages.at(-1).body,/North jetty at 10:15 AM/);
+  const trip=snapshot(d.state,undefined,Date.parse(tomorrow+'T10:16:00+05:30')).guest.trip;
+  assert.equal(trip.reminder,'Check-in is due now');
+});
